@@ -1,0 +1,107 @@
+/* Roll时可看旧消息 (Swipe Reader) */
+
+/* 当处于重Roll生成状态且存在历史Swipe时，保持最后一楼的翻页控件可见 */
+body.swg-active.hideAllSwipeButtons #chat .mes.last_mes .swipe_left,
+body.swg-active.hideAllSwipeButtons #chat .mes.last_mes .swipe_right,
+body.swg-active #chat .mes.last_mes:not(.swipes_visible) .swipe_left,
+body.swg-active #chat .mes.last_mes:not(.swipes_visible, .last_swipe) .swipe_right {
+  opacity: 0.55 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  interactivity: auto !important;
+}
+
+body.swg-active #chat .mes.last_mes .swipe_left:hover,
+body.swg-active #chat .mes.last_mes .swipe_right:hover {
+  opacity: 0.9 !important;
+}
+
+/* 当已经在最左侧第 1 条旧消息时，左箭头半透明禁用；在最右侧实时生成槽位时，右箭头禁用（避免生成中套娃再Roll） */
+body.swg-active #chat .mes.last_mes.swg-at-start .swipe_left,
+body.swg-active #chat .mes.last_mes.swg-at-live .swipe_right {
+  opacity: 0.16 !important;
+  pointer-events: none !important;
+}
+
+body.swg-active #chat .mes.last_mes .swipes-counter {
+  opacity: 0.85 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+/* 历史预览层容器：与原生 .mes_text 同级，完全沿用原生消息排版样式 */
+.swg-preview-wrap {
+  width: 100%;
+  animation: swg-fade-in 0.14s ease-out;
+}
+
+.swg-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 4px 0;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: calc(var(--mainFontSize, 15px) * 0.82);
+  line-height: 1.4;
+  background: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 42%, transparent);
+  color: var(--SmartThemeBodyColor, inherit);
+  user-select: none;
+}
+
+.swg-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.swg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--SmartThemeQuoteColor, #9d89ff);
+  flex-shrink: 0;
+  animation: swg-pulse 1.25s ease-in-out infinite;
+}
+
+.swg-banner.is-done .swg-dot {
+  animation: none;
+  background: #4caf50;
+}
+
+@keyframes swg-pulse {
+  0%, 100% { opacity: 0.3; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.swg-return-btn {
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: calc(var(--mainFontSize, 15px) * 0.78);
+  background: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 28%, transparent);
+  color: var(--SmartThemeBodyColor, inherit);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.swg-return-btn:hover {
+  background: color-mix(in srgb, var(--SmartThemeQuoteColor, #9d89ff) 48%, transparent);
+}
+
+/* 处于历史预览态时，隐藏实时生成的推理块与正文，但不销毁 DOM（让后台流式输出继续安静写入） */
+#chat .mes.last_mes.swg-viewing-history .mes_reasoning_details:not(.swg-preview-reasoning),
+#chat .mes.last_mes.swg-viewing-history .mes_text:not(.swg-preview-text),
+#chat .mes.last_mes.swg-viewing-history .TH-streaming {
+  display: none !important;
+}
+
+@keyframes swg-fade-in {
+  from { opacity: 0.35; transform: translateX(-6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
