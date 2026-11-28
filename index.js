@@ -26,11 +26,13 @@ const defaultSettings = {
 const state = {
   active: false,          // 当前是否处于 swipe 生成会话（或生成刚结束但仍停留在旧消息预览态）
   generating: false,      // 后台是否仍在生成中
+  startedAt: 0,           // 本次 swipe 生成启动时间戳（防止 pingServer 期间过早误判结束）
   mesId: -1,              // 目标最后一楼 mesId
   liveSwipeId: -1,        // 正在生成的新槽位索引（通常等于启动时的 swipes.length）
   oldSwipeCount: 0,       // 旧版本数量
   viewingSwipeId: -1,     // 当前正在看的索引；等于 liveSwipeId 表示正在看实时生成画面
   scrollGuardInstalled: false,
+  jqSwipeGuardInstalled: false,
 };
 
 function getCtx() {
@@ -298,6 +300,7 @@ function onGenerationStarted(type, _options, dryRun) {
 
   state.active = true;
   state.generating = true;
+  state.startedAt = Date.now();
   state.mesId = mesId;
   state.liveSwipeId = liveId;
   state.oldSwipeCount = oldCount;
@@ -339,9 +342,31 @@ function onGenerationEnded(reason = 'done') {
   const ctx = getCtx();
   const message = ctx?.chat?.[state.mesId];
 
-  // 如果用户提前点了停止且新槽位根本没生成出来（原生会自动回退 swipe_id）
-  if (!message || !Array.isArray(message.swipes) || message.swipes.length <= state.oldSwipeCount) {
+  // 如果用户提前点了停止或生成未落入有效新槽位（例如流式刚创建 '...' 空占位就被打断）
+  const lastSlotIdx = Array.isArray(message?.swipes) ? message.swipes.length - 1 : -1;
+  const lastSlotText = lastSlotIdx >= 0 ? message.swipes[lastSlotIdx] : undefined;
+  const hasValidNewSlot = (
+    message &&
+    Array.isArray(message.swipes) &&
+    message.swipes.length > state.oldSwipeCount &&
+    typeof lastSlotText === 'string' &&
+    lastSlotText !== '...'
+  );
+
+  if (!hasValidNewSlot) {
+    // 清理可能因意外中断残留的 undefined / '...' 幽灵尾槽，并恢复指针到最后一页有效记录，防止后续翻页卡死成空白
+    if (message && Array.isArray(message.swipes) && message.swipes.length > state.oldSwipeCount) {
+      if (lastSlotText === undefined || (reason === 'stopped' && lastSlotText === '...')) {
+        message.swipes.length = state.oldSwipeCount;
+        if (Array.isArray(message.swipe_info) && message.swipe_info.length > state.oldSwipeCount) {
+          message.swipe_info.length = state.oldSwipeCount;
+        }
+        message.swipe_id = Math.max(0, state.oldSwipeCount - 1);
+        message.mes = message.swipes[message.swipe_id] ?? message.mes;
+      }
+    }
     cleanupSession();
+    ctx?.swipe?.refresh?.(true, false);
     return;
   }
 
@@ -487,34 +512,62 @@ function installInputInterceptors() {
     void stepPreviewSwipe(e.key === 'ArrowLeft' ? 'left' : 'right');
   }, true);
 
-  // 4. 阅读旧消息时，防止流式输出 scrollChatToBottom 把正在阅读长文的视线强行拽到底部
-  const installScrollGuard = () => {
-    if (state.scrollGuardInstalled) return;
+  // 4. 拦截 jQuery .trigger('click') 合成事件！
+  // 原生 RossAscends-mods.js 或其他脚本调用 $('.swipe_left:last').trigger('click') 时，
+  // jQuery 不会触发原生 DOM addEventListener('click', ..., true)，会直接穿透进酒馆原生 swipe() 导致在流式生成中途打断流并制造 undefined 空白槽位！
+  const installJQueryGuards = () => {
     const jq = globalThis.jQuery;
-    if (!jq?.fn?.scrollTop) return;
-    state.scrollGuardInstalled = true;
+    if (!jq?.fn) return;
 
-    if (!jq.fn.scrollTop.__swgPatched) {
-      const origScrollTop = jq.fn.scrollTop;
-      const patched = function (...args) {
-        if (
-          args.length > 0 &&
-          this?.[0]?.id === 'chat' &&
-          isViewingHistory() &&
-          state.generating &&
-          getSettings().blockAutoScrollWhileReading
-        ) {
-          return this;
+    if (!state.jqSwipeGuardInstalled) {
+      state.jqSwipeGuardInstalled = true;
+      jq(document).on('click.swgGuard', '.last_mes .swipe_left, .last_mes .swipe_right', function (e) {
+        if (!state.active) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const isLeft = jq(this).hasClass('swipe_left');
+        if (Date.now() - lastTouchHandledAt < 200) return false;
+        lastTouchHandledAt = Date.now();
+        void stepPreviewSwipe(isLeft ? 'left' : 'right');
+        return false;
+      });
+
+      // 把本拦截器移到 jQuery document click 队列最前面，确保先于原生 $(document).on('click', '.last_mes .swipe_left') 执行
+      const events = jq._data?.(document, 'events')?.click;
+      if (Array.isArray(events) && events.length > 1) {
+        const idx = events.findIndex((h) => h.namespace === 'swgGuard');
+        if (idx > 0) {
+          const [guardHandler] = events.splice(idx, 1);
+          events.unshift(guardHandler);
         }
-        return origScrollTop.apply(this, args);
-      };
-      patched.__swgPatched = true;
-      jq.fn.scrollTop = patched;
+      }
+    }
+
+    // 5. 阅读旧消息时，防止流式输出 scrollChatToBottom 把正在阅读长文的视线强行拽到底部
+    if (!state.scrollGuardInstalled && jq.fn.scrollTop) {
+      state.scrollGuardInstalled = true;
+      if (!jq.fn.scrollTop.__swgPatched) {
+        const origScrollTop = jq.fn.scrollTop;
+        const patched = function (...args) {
+          if (
+            args.length > 0 &&
+            this?.[0]?.id === 'chat' &&
+            isViewingHistory() &&
+            state.generating &&
+            getSettings().blockAutoScrollWhileReading
+          ) {
+            return this;
+          }
+          return origScrollTop.apply(this, args);
+        };
+        patched.__swgPatched = true;
+        jq.fn.scrollTop = patched;
+      }
     }
   };
 
-  installScrollGuard();
-  setTimeout(installScrollGuard, 1500);
+  installJQueryGuards();
+  setTimeout(installJQueryGuards, 1500);
 }
 
 function init() {
@@ -536,16 +589,19 @@ function init() {
   eventSource.on(eventTypes.GENERATION_STOPPED, () => onGenerationEnded('stopped'));
   eventSource.on(eventTypes.CHAT_CHANGED, () => cleanupSession());
 
-  // 兜底轮询：防止极少数上游报错或特殊流式中断未派发 GENERATION_ENDED 导致状态残留
+  // 兜底轮询：防止极少数上游报错未派发 GENERATION_ENDED 导致状态残留
+  // 注意：GENERATION_STARTED 到 deactivateSendButtons() 之间隔着异步 pingServer()，故至少等待启动满 2500ms 后再做空闲兜底检查
   setInterval(() => {
     if (!state.active || !state.generating) return;
+    if (Date.now() - state.startedAt < 2500) return;
     const stopBtn = document.getElementById('mes_stop');
     const isBodyGenerating = document.body.dataset.generating === 'true';
+    const isBodySwiping = document.body.dataset.swiping === 'true';
     const stopVisible = stopBtn && getComputedStyle(stopBtn).display !== 'none';
-    if (!isBodyGenerating && !stopVisible) {
-      onGenerationEnded('done');
+    if (!isBodyGenerating && !isBodySwiping && !stopVisible) {
+      onGenerationEnded('stopped');
     }
-  }, 800);
+  }, 1000);
 
   console.info(`[${EXT_ID}] 已加载：重Roll生成期间可自由向左翻阅旧消息`);
 }

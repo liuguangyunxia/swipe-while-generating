@@ -6,7 +6,7 @@
   "js": "index.js",
   "css": "style.css",
   "author": "liuguangyunxia",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "homePage": "https://github.com/liuguangyunxia/swipe-while-generating",
   "description": "在重 Roll 生成新回复期间继续向左翻阅之前的旧 Swipe 内容。"
 }
