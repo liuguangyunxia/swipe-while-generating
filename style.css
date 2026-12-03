@@ -37,10 +37,100 @@ body.swg-active #chat .mes.last_mes .swipes-counter {
 
 .swg-preview-body {
   width: 100%;
+  max-width: 100%;
   padding-top: calc(var(--mainFontSize, 15px) * 0.6);
-  line-height: var(--lineHeight, 1.6);
+  font-weight: 500;
+  line-height: calc(var(--mainFontSize) + .5rem);
   word-break: break-word;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+.swg-preview-body q {
+  color: var(--SmartThemeQuoteColor);
+}
+
+.swg-preview-body i,
+.swg-preview-body em {
+  color: var(--SmartThemeEmColor);
+}
+
+.swg-preview-body u {
+  color: var(--SmartThemeUnderlineColor);
+}
+
+.swg-preview-body q i,
+.swg-preview-body q em,
+.swg-preview-body font[color] em,
+.swg-preview-body font[color] i,
+.swg-preview-body font[color] u,
+.swg-preview-body font[color] q {
+  color: inherit;
+}
+
+.swg-preview-body pre code {
+  position: relative;
+  display: block;
+  overflow-x: auto;
+  padding: 1em;
+}
+
+.swg-preview-body p {
+  margin: 0 0 10px;
+}
+
+.swg-preview-body p:last-child {
+  margin-bottom: 0;
+}
+
+.swg-preview-body ul,
+.swg-preview-body ol {
+  margin: 5px 0;
+}
+
+.swg-preview-body table {
+  border-collapse: collapse;
+  margin-bottom: 10px;
+}
+
+.swg-preview-body th,
+.swg-preview-body td {
+  border: 1px solid;
+  padding: .25em;
+}
+
+.swg-preview-body blockquote {
+  border-left: 3px solid var(--SmartThemeQuoteColor);
+  padding-left: 10px;
+  background: var(--black30a);
+  margin: 0;
+}
+
+.swg-preview-body img:not(.mes_img) {
+  max-width: 100%;
+  max-height: var(--doc-height);
+}
+
+.swg-preview-body hr {
+  opacity: .4;
+}
+
+.swg-preview-body strong,
+.swg-preview-body strong em,
+.swg-preview-body h1,
+.swg-preview-body h2 {
+  font-weight: bold;
+}
+
+.swg-preview-body br {
+  content: ' ';
+}
+
+.swg-preview-body li tt {
+  display: inline-block;
+}
+
+.swg-preview-body rp {
+  display: block;
 }
 
 .swg-banner {

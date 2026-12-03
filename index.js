@@ -9,6 +9,8 @@
  *    - 这样生成结束后无论是往左滑、往右滑看新消息、还是再点重 Roll，走的全都是原生逻辑，彻底杜绝状态残留或空白页。
  */
 
+import { addCopyToCodeBlocks } from '../../../../script.js';
+
 const EXT_ID = 'swipe-while-generating';
 const SETTINGS_KEY = 'swipe_while_generating';
 
@@ -178,6 +180,14 @@ function renderPreviewLayer() {
     ` : ''}
     <div class="swg-preview-body">${messageHtml}</div>
   `;
+
+  // 原生格式化只生成 HTML；高亮和复制按钮需要在预览挂载后单独初始化。
+  // 仅处理新建的预览子树，避免重复处理仍在后台更新的原生正文。
+  try {
+    addCopyToCodeBlocks(wrap);
+  } catch (err) {
+    console.warn(`[${EXT_ID}] preview code block initialization failed:`, err);
+  }
 
   const statusSpan = wrap.querySelector('.swg-status-text');
   if (statusSpan) statusSpan.textContent = statusText;
@@ -582,7 +592,7 @@ function init() {
     }
   }, 1000);
 
-  console.info(`[${EXT_ID}] v1.0.2 已加载：重Roll生成期间可自由向左翻阅旧消息`);
+  console.info(`[${EXT_ID}] v1.0.3 已加载：重Roll生成期间可自由向左翻阅旧消息`);
 }
 
 if (document.readyState === 'loading') {
